@@ -34,11 +34,9 @@ export const FloatingSubtitles: React.FC<FloatingSubtitlesProps> = ({
         if (!target) return '';
         if (current === target) return current;
 
-        // If target starts with current, append 1 next character smoothly
         if (target.startsWith(current)) {
           return target.slice(0, current.length + 1);
         }
-        // If target text changed completely, advance towards target length smoothly
         if (target.length > current.length) {
           return target.slice(0, current.length + 1);
         }
@@ -65,25 +63,35 @@ export const FloatingSubtitles: React.FC<FloatingSubtitlesProps> = ({
   }, []);
 
   return (
-    <div className="fixed top-[38%] left-1/2 transform -translate-x-1/2 -translate-y-1/2 z-20 w-11/12 max-w-3xl text-center flex flex-col items-center justify-center space-y-3 px-4 pointer-events-none select-none stabilized-gpu">
+    <div
+      style={{
+        position: 'fixed',
+        top: '38%',
+        left: '50%',
+        transform: 'translate(-50%, -50%)',
+        width: '90%',
+        maxWidth: '800px',
+      }}
+      className="z-20 text-center flex flex-col items-center justify-center space-y-4 px-4 pointer-events-none select-none stabilized-gpu"
+    >
       
-      {/* Captured Audio Text (Original) - Fixed Baseline Height */}
-      <div className="h-[70px] flex items-center justify-center w-full overflow-hidden">
+      {/* Captured Audio Text (Original) - Perfectly Centered Fixed Container */}
+      <div className="min-h-[80px] h-auto flex items-center justify-center text-center w-full">
         {displayedOriginal ? (
-          <p className="font-poppins font-light text-xl sm:text-2xl md:text-3xl text-white tracking-wide leading-relaxed drop-shadow-md transition-opacity duration-200">
+          <p className="font-poppins font-light text-xl sm:text-2xl md:text-3xl text-white tracking-wide leading-relaxed drop-shadow-md text-center w-full transition-opacity duration-300">
             {displayedOriginal}
           </p>
         ) : (
-          <p className="font-poppins font-extralight text-xs sm:text-sm text-slate-600/80 tracking-widest uppercase transition-opacity duration-300">
+          <p className="font-poppins font-extralight text-xs sm:text-sm text-slate-500/80 tracking-widest uppercase text-center w-full transition-opacity duration-300">
             {isListening ? "Escuchando voz..." : "Toca el micrófono para comenzar"}
           </p>
         )}
       </div>
 
-      {/* Simultaneous Translation Text - Fixed Baseline Height */}
-      <div className="h-[50px] flex items-center justify-center w-full overflow-hidden">
+      {/* Simultaneous Translation Text - Perfectly Centered Fixed Container */}
+      <div className="min-h-[60px] h-auto flex items-center justify-center text-center w-full">
         {displayedTranslation ? (
-          <p className="font-poppins font-light text-lg sm:text-xl md:text-2xl text-amber-400/95 tracking-wide leading-relaxed drop-shadow-sm transition-opacity duration-200">
+          <p className="font-poppins font-light text-lg sm:text-xl md:text-2xl text-amber-400/95 tracking-wide leading-relaxed drop-shadow-sm text-center w-full transition-opacity duration-300">
             {displayedTranslation}
           </p>
         ) : null}
