@@ -1,40 +1,88 @@
-import React from 'react';
-import { Mic, MicOff, AlertCircle } from 'lucide-react';
+import React, { useState } from 'react';
+import { Mic, MicOff, AlertCircle, MessageSquare, Send, X } from 'lucide-react';
 import { MicState } from '../types/speech';
 
 interface MicroMicControlProps {
   micState: MicState;
   onToggleMic: () => void;
   errorMessage?: string | null;
+  audioAmplitude?: number;
+  onManualInput?: (text: string) => void;
 }
 
 export const MicroMicControl: React.FC<MicroMicControlProps> = ({
   micState,
   onToggleMic,
   errorMessage,
+  audioAmplitude = 0,
+  onManualInput,
 }) => {
+  const [showInput, setShowInput] = useState(false);
+  const [inputText, setInputText] = useState('');
+
   const isListening = micState === 'listening';
   const isError = micState === 'error' || micState === 'network-error';
 
-  const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+  const handleClickMic = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.preventDefault();
     e.stopPropagation();
     onToggleMic();
   };
 
+  const handleSubmitText = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (inputText.trim() && onManualInput) {
+      onManualInput(inputText.trim());
+      setInputText('');
+    }
+  };
+
   return (
     <div className="fixed bottom-6 right-6 z-40 flex items-center gap-3">
-      {/* Sutil Error Indicator Toast */}
-      {isError && (
-        <span className="text-[11px] font-poppins font-light text-rose-400 bg-slate-950/80 px-3 py-1.5 rounded-full border border-rose-500/20 backdrop-blur-md animate-fade-in">
+      
+      {/* Quick Input Bar Toggle */}
+      {showInput && (
+        <form onSubmit={handleSubmitText} className="flex items-center gap-2 bg-slate-950/90 border border-slate-800/80 rounded-full px-3 py-1.5 backdrop-blur-md shadow-2xl animate-fade-in">
+          <input
+            type="text"
+            placeholder="Escribe lo que quieres traducir..."
+            value={inputText}
+            onChange={(e) => setInputText(e.target.value)}
+            className="bg-transparent text-xs text-white placeholder-slate-500 focus:outline-none w-48 font-poppins"
+            autoFocus
+          />
+          <button type="submit" className="text-cyan-400 hover:text-cyan-300 p-1">
+            <Send className="w-3.5 h-3.5" />
+          </button>
+          <button type="button" onClick={() => setShowInput(false)} className="text-slate-500 hover:text-slate-300 p-1">
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </form>
+      )}
+
+      {/* Sutil Toast Alert */}
+      {isError && !showInput && (
+        <span className="text-[11px] font-poppins font-light text-rose-400 bg-slate-950/80 px-3 py-1.5 rounded-full border border-rose-500/20 backdrop-blur-md animate-fade-in max-w-xs truncate">
           {errorMessage || 'Error de micrófono'}
         </span>
+      )}
+
+      {/* Toggle Quick Text Input button */}
+      {!showInput && (
+        <button
+          type="button"
+          onClick={() => setShowInput(true)}
+          className="p-2.5 rounded-full bg-slate-950/40 text-slate-500 hover:text-slate-300 border border-slate-800/50 backdrop-blur-md transition-all"
+          title="Escribir texto manualmente"
+        >
+          <MessageSquare className="w-4 h-4" />
+        </button>
       )}
 
       {/* Discrete Micro Microphone Icon Button */}
       <button
         type="button"
-        onClick={handleClick}
+        onClick={handleClickMic}
         className={`relative flex items-center justify-center w-12 h-12 rounded-full transition-all duration-500 cursor-pointer backdrop-blur-md ${
           isListening
             ? 'bg-slate-900/90 text-cyan-400 border border-cyan-500/40 shadow-lg shadow-cyan-500/20 animate-pulse-subtle scale-105'
@@ -45,13 +93,19 @@ export const MicroMicControl: React.FC<MicroMicControlProps> = ({
         title={isListening ? 'Desactivar micrófono' : 'Activar micrófono'}
       >
         {isListening ? (
-          <Mic className="w-5 h-5" />
+          <div className="relative flex items-center justify-center">
+            <Mic className="w-5 h-5" />
+            {audioAmplitude > 0.05 && (
+              <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+            )}
+          </div>
         ) : isError ? (
           <AlertCircle className="w-5 h-5 text-rose-400" />
         ) : (
           <MicOff className="w-5 h-5" />
         )}
       </button>
+
     </div>
   );
 };

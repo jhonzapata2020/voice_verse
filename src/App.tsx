@@ -11,7 +11,7 @@ export function App() {
   const { translateLocal, isModelLoading, modelProgress } = useLocalTranslation();
   const debounceTimerRef = useRef<any>(null);
 
-  // Handle Speech Result from browser microphone or fallback
+  // Handle Speech Result from browser microphone
   const handleSpeechResult = useCallback(
     async (text: string, isFinal: boolean) => {
       if (!text.trim()) return;
@@ -26,12 +26,23 @@ export function App() {
       }, 150);
 
       if (isFinal) {
-        // Clear text after a 6-second pause if no new speech is received
+        // Clear text after a 7-second pause if no new speech is received
         setTimeout(() => {
           setCurrentOriginal((prev) => (prev === text ? '' : prev));
           setCurrentTranslation((prev) => (prev === text ? '' : prev));
-        }, 6000);
+        }, 7000);
       }
+    },
+    [translateLocal]
+  );
+
+  // Handle Manual Input or Quick Dictation
+  const handleManualInput = useCallback(
+    async (text: string) => {
+      if (!text.trim()) return;
+      setCurrentOriginal(text);
+      const translated = await translateLocal(text);
+      setCurrentTranslation(translated);
     },
     [translateLocal]
   );
@@ -40,6 +51,7 @@ export function App() {
   const {
     micState,
     errorMessage,
+    audioAmplitude,
     toggleListening
   } = useSpeechRecognition({
     language: 'es-ES',
@@ -70,6 +82,8 @@ export function App() {
         micState={micState}
         onToggleMic={toggleListening}
         errorMessage={errorMessage}
+        audioAmplitude={audioAmplitude}
+        onManualInput={handleManualInput}
       />
 
     </div>
