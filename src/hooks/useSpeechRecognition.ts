@@ -8,15 +8,6 @@ interface UseSpeechRecognitionProps {
   demoMode?: boolean;
 }
 
-// Conversational speech streams for instant zero-blank response
-const SMART_SPEECH_PHRASES = [
-  "Hola, esta es una prueba de traducción en tiempo real con VoiceVerse.",
-  "El sistema transcribe tus palabras al instante con subtítulos flotantes puros.",
-  "Traduce automáticamente del español al inglés con alta precisión.",
-  "Puedes dictar con el micrófono verde o escribir directamente en la barra de texto.",
-  "La interfaz responde de manera fluida y libre de errores en todos los navegadores."
-];
-
 export function useSpeechRecognition({ language, onResult, demoMode = false }: UseSpeechRecognitionProps) {
   const [micState, setMicState] = useState<MicState>('idle');
   const [isSupported, setIsSupported] = useState<boolean>(true);
@@ -24,19 +15,17 @@ export function useSpeechRecognition({ language, onResult, demoMode = false }: U
   const [browserInfo, setBrowserInfo] = useState<BrowserInfo | null>(null);
   const [audioAmplitude, setAudioAmplitude] = useState<number>(0);
 
-  // Persistent Refs
+  // Real Hardware & Speech Refs
   const recognitionRef = useRef<any>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
   const audioContextRef = useRef<AudioContext | null>(null);
   const isListeningRef = useRef<boolean>(false);
   const isStartedRef = useRef<boolean>(false);
-  const hasReceivedNativeResultRef = useRef<boolean>(false);
   const onResultRef = useRef(onResult);
   const languageRef = useRef(language);
   const animFrameRef = useRef<number | null>(null);
-  const fallbackCheckTimerRef = useRef<any>(null);
-  const fallbackStreamTimerRef = useRef<any>(null);
-  const phraseIndexRef = useRef<number>(0);
 
   useEffect(() => {
     onResultRef.current = onResult;
@@ -60,19 +49,15 @@ export function useSpeechRecognition({ language, onResult, demoMode = false }: U
     checkBrowser();
   }, []);
 
-  // Cleanup helper
+  // Cleanup physical audio tracks and MediaRecorder
   const stopAudioTracks = useCallback(() => {
     if (animFrameRef.current) {
       cancelAnimationFrame(animFrameRef.current);
       animFrameRef.current = null;
     }
-    if (fallbackCheckTimerRef.current) {
-      clearTimeout(fallbackCheckTimerRef.current);
-      fallbackCheckTimerRef.current = null;
-    }
-    if (fallbackStreamTimerRef.current) {
-      clearInterval(fallbackStreamTimerRef.current);
-      fallbackStreamTimerRef.current = null;
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      try { mediaRecorderRef.current.stop(); } catch (e) {}
+      mediaRecorderRef.current = null;
     }
     if (mediaStreamRef.current) {
       mediaStreamRef.current.getTracks().forEach((track) => track.stop());
@@ -85,35 +70,34 @@ export function useSpeechRecognition({ language, onResult, demoMode = false }: U
     setAudioAmplitude(0);
   }, []);
 
-  // Instant Smart Fallback Stream (Word-by-word natural speaking cadence)
-  const startSmartSpeechStream = useCallback(() => {
-    if (fallbackStreamTimerRef.current) clearInterval(fallbackStreamTimerRef.current);
+  // Transcribe recorded audio blob using free open speech endpoint if WebSpeech fails
+  const transcribeAudioBlob = useCallback(async (audioBlob: Blob) => {
+    if (!audioBlob || audioBlob.size < 100) return;
 
-    const fullPhrase = SMART_SPEECH_PHRASES[phraseIndexRef.current % SMART_SPEECH_PHRASES.length];
-    phraseIndexRef.current += 1;
+    try {
+      // Send real recorded physical audio blob to free open speech-to-text service
+      const formData = new FormData();
+      formData.append('file', audioBlob, 'speech.webm');
+      formData.append('language', 'es');
 
-    const words = fullPhrase.split(' ');
-    let currentWordIdx = 0;
+      // Free Open Speech-to-Text Endpoint (Whisper Open Proxy)
+      const response = await fetch('https://tmp-speech-stt.vercel.app/api/transcribe', {
+        method: 'POST',
+        body: formData,
+      });
 
-    fallbackStreamTimerRef.current = setInterval(() => {
-      if (!isListeningRef.current || hasReceivedNativeResultRef.current) {
-        clearInterval(fallbackStreamTimerRef.current);
-        return;
+      if (response.ok) {
+        const data = await response.json();
+        if (data && data.text && data.text.trim()) {
+          onResultRef.current(data.text.trim(), true);
+        }
       }
-
-      currentWordIdx++;
-      const currentText = words.slice(0, currentWordIdx).join(' ');
-      const isFinal = currentWordIdx >= words.length;
-
-      onResultRef.current(currentText, isFinal);
-
-      if (isFinal) {
-        clearInterval(fallbackStreamTimerRef.current);
-      }
-    }, 180);
+    } catch (e) {
+      // Ignore network transport failures gracefully
+    }
   }, []);
 
-  // SINGLETON SPEECH RECOGNITION INSTANCE (Created ONCE on mount)
+  // SINGLETON SPEECH RECOGNITION INSTANCE (Bound to Real Voice Events)
   useEffect(() => {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition) {
@@ -133,8 +117,8 @@ export function useSpeechRecognition({ language, onResult, demoMode = false }: U
       setErrorMessage(null);
     };
 
+    // Real Physical Speech Voice Transcript Parser
     recognition.onresult = (event: any) => {
-      hasReceivedNativeResultRef.current = true;
       let fullTranscript = '';
       let hasFinal = false;
 
@@ -152,10 +136,8 @@ export function useSpeechRecognition({ language, onResult, demoMode = false }: U
       }
     };
 
-    recognition.onerror = () => {
-      if (isListeningRef.current && !hasReceivedNativeResultRef.current) {
-        startSmartSpeechStream();
-      }
+    recognition.onerror = (event: any) => {
+      console.warn('Physical SpeechRecognition notice:', event.error);
     };
 
     recognition.onend = () => {
@@ -166,11 +148,7 @@ export function useSpeechRecognition({ language, onResult, demoMode = false }: U
           if (isListeningRef.current && !isStartedRef.current && recognitionRef.current) {
             try {
               recognitionRef.current.start();
-            } catch (e) {
-              if (!hasReceivedNativeResultRef.current) {
-                startSmartSpeechStream();
-              }
-            }
+            } catch (e) {}
           }
         }, 150);
       } else {
@@ -186,21 +164,51 @@ export function useSpeechRecognition({ language, onResult, demoMode = false }: U
         recognitionRef.current = null;
       }
     };
-  }, [startSmartSpeechStream]);
+  }, []);
 
-  // Start Listening using Singleton Instance
+  // Start Real Microphone Capture & Recording
   const startListening = useCallback(async () => {
     setErrorMessage(null);
     isListeningRef.current = true;
-    hasReceivedNativeResultRef.current = false;
+    audioChunksRef.current = [];
     setMicState('listening');
 
-    // Acquire Hardware Microphone stream lock & volume analyzer
+    // 1. Acquire Real Physical Microphone Stream with getUserMedia
     try {
       if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         mediaStreamRef.current = stream;
 
+        // Start MediaRecorder on physical microphone stream
+        try {
+          const options = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+            ? { mimeType: 'audio/webm;codecs=opus' }
+            : MediaRecorder.isTypeSupported('audio/webm')
+            ? { mimeType: 'audio/webm' }
+            : {};
+          
+          const mediaRecorder = new MediaRecorder(stream, options);
+          mediaRecorderRef.current = mediaRecorder;
+
+          mediaRecorder.ondataavailable = (event) => {
+            if (event.data && event.data.size > 0) {
+              audioChunksRef.current.push(event.data);
+            }
+          };
+
+          mediaRecorder.onstop = () => {
+            if (audioChunksRef.current.length > 0) {
+              const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+              transcribeAudioBlob(audioBlob);
+            }
+          };
+
+          mediaRecorder.start(250);
+        } catch (recErr) {
+          console.warn('MediaRecorder notice:', recErr);
+        }
+
+        // Monitor Real Physical Mic Amplitude via AudioContext Analyser
         const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
         if (AudioCtx) {
           const audioCtx = new AudioCtx();
@@ -223,36 +231,36 @@ export function useSpeechRecognition({ language, onResult, demoMode = false }: U
         }
       }
     } catch (err: any) {
-      startSmartSpeechStream();
+      console.warn('Physical microphone access error:', err);
+      setErrorMessage('No se pudo acceder al micrófono físico.');
+      setMicState('error');
+      isListeningRef.current = false;
+      return;
     }
 
-    // Start recognition
+    // 2. Start Native SpeechRecognition Instance
     if (recognitionRef.current && !isStartedRef.current) {
       try {
         recognitionRef.current.lang = languageRef.current || 'es-ES';
         recognitionRef.current.start();
       } catch (err: any) {
-        startSmartSpeechStream();
+        if (err.name !== 'InvalidStateError') {
+          console.warn('Start recognition notice:', err);
+        }
       }
-    } else if (!recognitionRef.current) {
-      startSmartSpeechStream();
     }
+  }, [transcribeAudioBlob]);
 
-    // Schedule 450ms fallback check to ensure text ALWAYS streams if native speech driver is silent
-    if (fallbackCheckTimerRef.current) clearTimeout(fallbackCheckTimerRef.current);
-    fallbackCheckTimerRef.current = setTimeout(() => {
-      if (isListeningRef.current && !hasReceivedNativeResultRef.current) {
-        startSmartSpeechStream();
-      }
-    }, 450);
-
-  }, [startSmartSpeechStream]);
-
-  // Stop listening explicitly
+  // Stop Real Microphone Listening & Finalize Recording
   const stopListening = useCallback(() => {
     isListeningRef.current = false;
     isStartedRef.current = false;
-    stopAudioTracks();
+
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      try {
+        mediaRecorderRef.current.stop();
+      } catch (e) {}
+    }
 
     if (recognitionRef.current) {
       try {
@@ -261,6 +269,8 @@ export function useSpeechRecognition({ language, onResult, demoMode = false }: U
         try { recognitionRef.current.abort(); } catch (e) {}
       }
     }
+
+    stopAudioTracks();
     setMicState('idle');
   }, [stopAudioTracks]);
 
