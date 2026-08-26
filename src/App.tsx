@@ -10,28 +10,30 @@ export function App() {
   
   const { translateLocal, isModelLoading, modelProgress } = useLocalTranslation();
   const debounceTimerRef = useRef<any>(null);
+  const translationReqIdRef = useRef<number>(0);
 
-  // Handle Speech Result from browser microphone
+  // Handle Speech Result from browser microphone with instant zero-lag rendering
   const handleSpeechResult = useCallback(
-    async (text: string, isFinal: boolean) => {
+    (text: string, isFinal: boolean) => {
       if (!text.trim()) return;
 
+      // 1. Immediately update original speech text on screen (0ms delay)
       setCurrentOriginal(text);
 
-      // Debounced HuggingFace Local AI Translation
+      // 2. Debounced HuggingFace Local AI Translation with request ID synchronization
       if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-      debounceTimerRef.current = setTimeout(async () => {
-        const translated = await translateLocal(text);
-        setCurrentTranslation(translated);
-      }, 150);
+      const reqId = ++translationReqIdRef.current;
 
-      if (isFinal) {
-        // Clear text after a 7-second pause if no new speech is received
-        setTimeout(() => {
-          setCurrentOriginal((prev) => (prev === text ? '' : prev));
-          setCurrentTranslation((prev) => (prev === text ? '' : prev));
-        }, 7000);
-      }
+      debounceTimerRef.current = setTimeout(async () => {
+        try {
+          const translated = await translateLocal(text);
+          if (reqId === translationReqIdRef.current) {
+            setCurrentTranslation(translated);
+          }
+        } catch (e) {
+          console.warn('Translation catch:', e);
+        }
+      }, 100);
     },
     [translateLocal]
   );
@@ -41,8 +43,11 @@ export function App() {
     async (text: string) => {
       if (!text.trim()) return;
       setCurrentOriginal(text);
+      const reqId = ++translationReqIdRef.current;
       const translated = await translateLocal(text);
-      setCurrentTranslation(translated);
+      if (reqId === translationReqIdRef.current) {
+        setCurrentTranslation(translated);
+      }
     },
     [translateLocal]
   );

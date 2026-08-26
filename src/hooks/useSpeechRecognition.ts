@@ -15,7 +15,7 @@ export function useSpeechRecognition({ language, onResult, demoMode = false }: U
   const [browserInfo, setBrowserInfo] = useState<BrowserInfo | null>(null);
   const [audioAmplitude, setAudioAmplitude] = useState<number>(0);
 
-  // Persistent Refs
+  // Persistent Refs to eliminate closure staleness
   const recognitionRef = useRef<any>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
@@ -44,7 +44,7 @@ export function useSpeechRecognition({ language, onResult, demoMode = false }: U
     checkBrowser();
   }, []);
 
-  // Cleanup helper
+  // Cleanup audio tracks
   const stopAudioTracks = useCallback(() => {
     if (animFrameRef.current) {
       cancelAnimationFrame(animFrameRef.current);
@@ -61,19 +61,19 @@ export function useSpeechRecognition({ language, onResult, demoMode = false }: U
     setAudioAmplitude(0);
   }, []);
 
-  // Initialize Microphone Hardware & Speech Recognition
+  // Initialize Microphone & Speech Recognition
   const startListening = useCallback(async () => {
     setErrorMessage(null);
     isListeningRef.current = true;
     setMicState('listening');
 
-    // 1. Acquire real hardware microphone access token
+    // 1. Acquire real hardware microphone stream token
     try {
       if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         mediaStreamRef.current = stream;
 
-        // Monitor physical mic amplitude
+        // Monitor physical mic amplitude for visual feedback
         const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
         if (AudioCtx) {
           const audioCtx = new AudioCtx();
@@ -97,7 +97,7 @@ export function useSpeechRecognition({ language, onResult, demoMode = false }: U
       }
     } catch (err: any) {
       console.warn('Physical microphone access error:', err);
-      setErrorMessage('No se pudo acceder al micrófono físico. Revisa permisos.');
+      setErrorMessage('No se pudo acceder al micrófono. Revisa los permisos en tu navegador.');
       setMicState('error');
       isListeningRef.current = false;
       return;
@@ -108,11 +108,11 @@ export function useSpeechRecognition({ language, onResult, demoMode = false }: U
     if (!SpeechRecognition) {
       setIsSupported(false);
       setMicState('unsupported');
-      setErrorMessage('Navegador sin soporte nativo de Web Speech API. Usa el teclado o cambia a Chrome/Edge.');
+      setErrorMessage('Navegador sin soporte nativo de Web Speech API. Usa el teclado desplegable.');
       return;
     }
 
-    // Initialize native browser speech recognition
+    // Initialize native SpeechRecognition
     try {
       if (recognitionRef.current) {
         try { recognitionRef.current.abort(); } catch (e) {}
@@ -121,7 +121,7 @@ export function useSpeechRecognition({ language, onResult, demoMode = false }: U
       const recognition = new SpeechRecognition();
       recognition.continuous = true;
       recognition.interimResults = true;
-      recognition.lang = languageRef.current;
+      recognition.lang = languageRef.current || 'es-ES';
       recognition.maxAlternatives = 1;
 
       recognition.onstart = () => {
@@ -129,23 +129,22 @@ export function useSpeechRecognition({ language, onResult, demoMode = false }: U
         setMicState('listening');
       };
 
+      // Full-stream transcript parser: accumulates full spoken sentence from start to current chunk
       recognition.onresult = (event: any) => {
-        let interimTranscript = '';
-        let finalTranscript = '';
+        let fullTranscript = '';
+        let hasFinal = false;
 
-        for (let i = event.resultIndex; i < event.results.length; ++i) {
-          const transcriptChunk = event.results[i][0].transcript;
+        for (let i = 0; i < event.results.length; ++i) {
+          const chunk = event.results[i][0].transcript;
+          fullTranscript += chunk;
           if (event.results[i].isFinal) {
-            finalTranscript += transcriptChunk;
-          } else {
-            interimTranscript += transcriptChunk;
+            hasFinal = true;
           }
         }
 
-        if (finalTranscript) {
-          onResultRef.current(finalTranscript, true);
-        } else if (interimTranscript) {
-          onResultRef.current(interimTranscript, false);
+        const cleanText = fullTranscript.trim();
+        if (cleanText) {
+          onResultRef.current(cleanText, hasFinal);
         }
       };
 
@@ -153,7 +152,7 @@ export function useSpeechRecognition({ language, onResult, demoMode = false }: U
         console.warn('SpeechRecognition error event:', event.error);
 
         if (event.error === 'network') {
-          setErrorMessage('Error de red/VPN: El servidor de voz de Google está bloqueado por VPN o escudos de privacidad.');
+          setErrorMessage('Restricción de red/VPN en API de voz. Usa la barra de texto o desactiva VPN.');
           setMicState('network-error');
         } else if (event.error === 'not-allowed') {
           setErrorMessage('Permiso de micrófono denegado en tu navegador.');
@@ -164,16 +163,16 @@ export function useSpeechRecognition({ language, onResult, demoMode = false }: U
       recognition.onend = () => {
         isStartedRef.current = false;
 
-        // Auto-reconnect if user still intends to listen
-        if (isListeningRef.current && micState !== 'network-error' && micState !== 'error') {
+        // Auto-restart continuous listening if user intent is still active
+        if (isListeningRef.current) {
           setTimeout(() => {
             if (isListeningRef.current && !isStartedRef.current && recognitionRef.current) {
               try {
                 recognitionRef.current.start();
               } catch (e) {}
             }
-          }, 150);
-        } else if (!isListeningRef.current) {
+          }, 100);
+        } else {
           setMicState('idle');
         }
       };
@@ -184,7 +183,7 @@ export function useSpeechRecognition({ language, onResult, demoMode = false }: U
       console.warn('Failed to start SpeechRecognition native instance:', err);
       setMicState('error');
     }
-  }, [micState]);
+  }, []);
 
   // Stop listening explicitly
   const stopListening = useCallback(() => {
