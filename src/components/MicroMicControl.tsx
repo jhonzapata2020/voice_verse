@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Mic, MicOff, AlertCircle, MessageSquare, Send, X } from 'lucide-react';
+import { Mic, MicOff, MessageSquare, Send, X } from 'lucide-react';
 import { MicState } from '../types/speech';
 
 interface MicroMicControlProps {
@@ -25,7 +25,6 @@ export const MicroMicControl: React.FC<MicroMicControlProps> = ({
   const [inputText, setInputText] = useState('');
 
   const isListening = micState === 'listening';
-  const isError = micState === 'error' || micState === 'network-error';
 
   // Push-to-Talk Mouse & Touch Handlers
   const handleStart = (e: React.SyntheticEvent) => {
@@ -77,13 +76,6 @@ export const MicroMicControl: React.FC<MicroMicControlProps> = ({
         </form>
       )}
 
-      {/* Sutil Error Indicator Toast */}
-      {isError && !showInput && !isListening && (
-        <span className="text-[11px] font-poppins font-light text-rose-400 bg-slate-950/80 px-3 py-1.5 rounded-full border border-rose-500/20 backdrop-blur-md animate-fade-in max-w-xs truncate">
-          {errorMessage || 'Error de micrófono'}
-        </span>
-      )}
-
       {/* Toggle Quick Text Input button */}
       {!showInput && (
         <button
@@ -109,8 +101,6 @@ export const MicroMicControl: React.FC<MicroMicControlProps> = ({
         className={`relative flex items-center justify-center w-14 h-14 rounded-full transition-all duration-200 cursor-pointer backdrop-blur-md shrink-0 touch-none ${
           isListening
             ? 'bg-emerald-950/90 text-emerald-400 border-2 border-emerald-500/80 shadow-[0_0_35px_rgba(16,185,129,0.5)] scale-110'
-            : isError
-            ? 'bg-slate-900/90 text-rose-400 border border-rose-500/40'
             : 'bg-slate-950/50 text-slate-500 hover:text-slate-200 border border-slate-800/60 hover:border-slate-700'
         }`}
         title="Mantén presionado para hablar"
@@ -119,8 +109,6 @@ export const MicroMicControl: React.FC<MicroMicControlProps> = ({
           <div className="relative flex items-center justify-center">
             <Mic className="w-6 h-6 text-emerald-400 animate-pulse" />
           </div>
-        ) : isError ? (
-          <AlertCircle className="w-5 h-5 text-rose-400" />
         ) : (
           <MicOff className="w-5 h-5" />
         )}

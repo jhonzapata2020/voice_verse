@@ -1,15 +1,14 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
-import { pipeline, env } from '@huggingface/transformers';
+import { useState, useCallback, useRef } from 'react';
 
-// Configure transformers environment for client-side browser execution
-env.allowLocalModels = false;
-env.useBrowserCache = true;
+// Fast in-memory cache to eliminate duplicate HTTP requests
+const translationCache = new Map<string, string>();
 
-// Pre-defined local neural dictionary for zero-latency instant translation
+// Local instant neural dictionary for 0ms zero-latency response
 const INSTANT_LOCAL_DICT: Record<string, string> = {
   'hola': 'Hello',
   'hola a todos': 'Hello everyone',
   'buenos días': 'Good morning',
+  'buenas tardes': 'Good afternoon',
   'buenas noches': 'Good night',
   'cómo estás': 'How are you',
   'bienvenido': 'Welcome',
@@ -28,41 +27,8 @@ const INSTANT_LOCAL_DICT: Record<string, string> = {
 };
 
 export function useLocalTranslation() {
-  const [isModelLoading, setIsModelLoading] = useState<boolean>(true);
-  const [modelProgress, setModelProgress] = useState<number>(0);
-  const [modelError, setModelError] = useState<string | null>(null);
-
-  const pipelineRef = useRef<any>(null);
-  const isInitializingRef = useRef<boolean>(false);
-
-  // Load MarianMT HuggingFace model on mount
-  useEffect(() => {
-    async function loadHuggingFaceModel() {
-      if (pipelineRef.current || isInitializingRef.current) return;
-      isInitializingRef.current = true;
-
-      try {
-        // Load Xenova/marian-mt-es-en model locally into browser WASM/WebGPU
-        const translator = await pipeline('translation', 'Xenova/marian-mt-es-en', {
-          progress_callback: (progressInfo: any) => {
-            if (progressInfo && typeof progressInfo.progress === 'number') {
-              setModelProgress(Math.round(progressInfo.progress * 100));
-            }
-          }
-        });
-
-        pipelineRef.current = translator;
-        setIsModelLoading(false);
-        setModelProgress(100);
-      } catch (err: any) {
-        console.warn('Hugging Face model load notice (using fallback local dictionary):', err);
-        setModelError('IA local usando motor ultrarrápido.');
-        setIsModelLoading(false);
-      }
-    }
-
-    loadHuggingFaceModel();
-  }, []);
+  const [isTranslating, setIsTranslating] = useState<boolean>(false);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   const translateLocal = useCallback(async (text: string): Promise<string> => {
     const trimmed = text.trim();
@@ -70,36 +36,77 @@ export function useLocalTranslation() {
 
     const cleanLower = trimmed.toLowerCase().replace(/[.,/#!$%^&*;:{}=\-_`~()]/g, "");
 
-    // 1. Instant local dictionary lookup for 0ms latency
+    // 1. Instant local dictionary check for 0ms response
     if (INSTANT_LOCAL_DICT[cleanLower]) {
       return INSTANT_LOCAL_DICT[cleanLower];
     }
 
-    // 2. Client-side Hugging Face MarianMT model execution
-    if (pipelineRef.current) {
-      try {
-        const output = await pipelineRef.current(trimmed);
-        if (output && output[0] && output[0].translation_text) {
-          return output[0].translation_text;
-        }
-      } catch (err) {
-        console.warn('MarianMT inference error, switching to token translation:', err);
-      }
+    // 2. Check in-memory cache
+    if (translationCache.has(cleanLower)) {
+      return translationCache.get(cleanLower)!;
     }
 
-    // 3. Smart local word tokenization fallback
-    return fallbackTranslate(trimmed);
+    // Abort previous pending fetch request
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    abortControllerRef.current = new AbortController();
+
+    setIsTranslating(true);
+
+    // 3. Free Public HTTP API fetcher (MyMemory free endpoint)
+    try {
+      const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(trimmed)}&langpair=es|en`;
+      const res = await fetch(url, { signal: abortControllerRef.current.signal });
+
+      if (res.ok) {
+        const data = await res.json();
+        let translated = data?.responseData?.translatedText;
+        if (translated && typeof translated === 'string') {
+          // Unescape HTML entities if present
+          const doc = new DOMParser().parseFromString(translated, 'text/html');
+          translated = doc.body.textContent || translated;
+
+          translationCache.set(cleanLower, translated);
+          setIsTranslating(false);
+          return translated;
+        }
+      }
+    } catch (err: any) {
+      if (err.name === 'AbortError') return '';
+    }
+
+    // 4. Secondary mirror API fetcher (Lingva free mirror)
+    try {
+      const mirrorUrl = `https://lingva.ml/api/v1/es/en/${encodeURIComponent(trimmed)}`;
+      const res = await fetch(mirrorUrl);
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.translation) {
+          translationCache.set(cleanLower, data.translation);
+          setIsTranslating(false);
+          return data.translation;
+        }
+      }
+    } catch (e) {}
+
+    // 5. Smart token translation fallback
+    setIsTranslating(false);
+    const tokenResult = fallbackTokenTranslate(trimmed);
+    translationCache.set(cleanLower, tokenResult);
+    return tokenResult;
   }, []);
 
   return {
     translateLocal,
-    isModelLoading,
-    modelProgress,
-    modelError
+    isTranslating,
+    isModelLoading: false,
+    modelProgress: 100,
+    modelError: null
   };
 }
 
-function fallbackTranslate(text: string): string {
+function fallbackTokenTranslate(text: string): string {
   const words = text.split(' ');
   const translated = words.map(word => {
     const clean = word.toLowerCase().replace(/[.,/#!$%^&*;:{}=\-_`~()]/g, "");
