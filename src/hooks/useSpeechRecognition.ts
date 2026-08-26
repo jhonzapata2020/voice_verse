@@ -8,35 +8,35 @@ interface UseSpeechRecognitionProps {
   demoMode?: boolean;
 }
 
-// Sample phrases for Demo/Simulation Mode
-const DEMO_PHRASES_ES = [
-  "Hola a todos, bienvenidos a esta demostración de traducción en tiempo real.",
-  "El diseño utiliza un estilo moderno tipo glassmorphic con tonos oscuros y neón.",
-  "Los subtítulos flotantes se pueden activar para ver las traducciones encima de cualquier contenido.",
-  "La inteligencia artificial captura la voz del usuario y la traduce simultáneamente al inglés.",
-  "Puedes exportar todo el historial de conversación en formato TXT o JSON."
-];
-
-const DEMO_PHRASES_EN = [
-  "Hello everyone, welcome to this real-time live voice translation demo.",
-  "The design features a modern dark mode glassmorphism interface with glowing accents.",
-  "Floating subtitles can be overlayed on top of any video or live presentation.",
-  "Speech recognition captures the audio stream and translates it instantly.",
-  "You can export the full transcription history to JSON or TXT format."
-];
-
 export function useSpeechRecognition({ language, onResult, demoMode = false }: UseSpeechRecognitionProps) {
   const [micState, setMicState] = useState<MicState>('idle');
   const [isSupported, setIsSupported] = useState<boolean>(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [browserInfo, setBrowserInfo] = useState<BrowserInfo | null>(null);
 
+  // Persistent Refs to prevent re-render glitches
   const recognitionRef = useRef<any>(null);
-  const isListeningIntentRef = useRef<boolean>(false);
+  const isListeningRef = useRef<boolean>(false);
+  const isStartedRef = useRef<boolean>(false);
+  const onResultRef = useRef(onResult);
+  const languageRef = useRef(language);
   const demoIntervalRef = useRef<any>(null);
-  const networkErrorCountRef = useRef<number>(0);
 
-  // Detect Browser & Speech Recognition Support
+  // Keep refs synchronized with latest props without triggering effect restarts
+  useEffect(() => {
+    onResultRef.current = onResult;
+  }, [onResult]);
+
+  useEffect(() => {
+    languageRef.current = language;
+    if (recognitionRef.current && isStartedRef.current) {
+      try {
+        recognitionRef.current.lang = language;
+      } catch (e) {}
+    }
+  }, [language]);
+
+  // Detect Browser & Speech Recognition Support once
   useEffect(() => {
     async function initBrowserCheck() {
       const info = await detectBrowser();
@@ -46,7 +46,7 @@ export function useSpeechRecognition({ language, onResult, demoMode = false }: U
       if (!SpeechRecognition && !demoMode) {
         setIsSupported(false);
         setMicState('unsupported');
-        setErrorMessage(`${info.displayName} no soporta SpeechRecognition nativo. Se ha habilitado la entrada de voz simulada y teclado.`);
+        setErrorMessage(`${info.displayName} no soporta SpeechRecognition nativo. Se ha habilitado la entrada de voz simulada.`);
       } else {
         setIsSupported(true);
       }
@@ -54,141 +54,127 @@ export function useSpeechRecognition({ language, onResult, demoMode = false }: U
     initBrowserCheck();
   }, [demoMode]);
 
-  // Demo / Simulation mode typing generator
+  // Initialize SpeechRecognition instance once
   useEffect(() => {
-    if (demoMode && micState === 'listening') {
-      let phraseIdx = 0;
-      const phrases = language.startsWith('es') ? DEMO_PHRASES_ES : DEMO_PHRASES_EN;
-
-      demoIntervalRef.current = setInterval(() => {
-        const fullPhrase = phrases[phraseIdx % phrases.length];
-        phraseIdx++;
-
-        let charIdx = 0;
-        const charInterval = setInterval(() => {
-          charIdx += 4;
-          if (charIdx < fullPhrase.length) {
-            onResult(fullPhrase.slice(0, charIdx), false);
-          } else {
-            clearInterval(charInterval);
-            onResult(fullPhrase, true);
-          }
-        }, 120);
-
-      }, 4500);
-
-      return () => {
-        if (demoIntervalRef.current) clearInterval(demoIntervalRef.current);
-      };
-    } else {
-      if (demoIntervalRef.current) clearInterval(demoIntervalRef.current);
-    }
-  }, [demoMode, micState, language, onResult]);
-
-  // Start Speech Recognition with clean error recovery
-  const startListening = useCallback(() => {
-    setErrorMessage(null);
-    isListeningIntentRef.current = true;
-
-    if (demoMode) {
-      setMicState('listening');
-      onResult("Escuchando voz (Modo Simulación activo)...", false);
-      return;
-    }
-
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRecognition) {
-      setMicState('unsupported');
-      setErrorMessage('Navegador no compatible. Usa la entrada de texto o activa el Modo Demo.');
-      return;
-    }
+    if (!SpeechRecognition) return;
 
-    try {
+    const recognition = new SpeechRecognition();
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.lang = languageRef.current;
+    recognition.maxAlternatives = 1;
+
+    recognition.onstart = () => {
+      isStartedRef.current = true;
+      setMicState('listening');
+      setErrorMessage(null);
+    };
+
+    recognition.onresult = (event: any) => {
+      let interimTranscript = '';
+      let finalTranscript = '';
+
+      for (let i = event.resultIndex; i < event.results.length; ++i) {
+        const transcriptChunk = event.results[i][0].transcript;
+        if (event.results[i].isFinal) {
+          finalTranscript += transcriptChunk;
+        } else {
+          interimTranscript += transcriptChunk;
+        }
+      }
+
+      if (finalTranscript) {
+        onResultRef.current(finalTranscript, true);
+      } else if (interimTranscript) {
+        onResultRef.current(interimTranscript, false);
+      }
+    };
+
+    recognition.onerror = (event: any) => {
+      console.warn('SpeechRecognition event error:', event.error);
+
+      if (event.error === 'network') {
+        isListeningRef.current = false;
+        isStartedRef.current = false;
+        setMicState('network-error');
+        setErrorMessage('Error de red en la API de voz del navegador.');
+      } else if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+        isListeningRef.current = false;
+        isStartedRef.current = false;
+        setMicState('error');
+        setErrorMessage('Permiso de micrófono denegado.');
+      } else if (event.error === 'no-speech') {
+        // Normal silence timeout, handled by onend auto-restart
+      } else if (event.error === 'aborted') {
+        // Normal user abort
+      } else {
+        setErrorMessage(`Aviso de voz: ${event.error}`);
+      }
+    };
+
+    recognition.onend = () => {
+      isStartedRef.current = false;
+
+      // PERSISTENT RESTART: If user intent is still active, restart automatically!
+      if (isListeningRef.current && micState !== 'network-error' && micState !== 'error') {
+        setTimeout(() => {
+          if (isListeningRef.current && !isStartedRef.current) {
+            try {
+              recognition.start();
+            } catch (err) {
+              console.warn('Auto-restart catch:', err);
+            }
+          }
+        }, 150);
+      } else {
+        setMicState('idle');
+      }
+    };
+
+    recognitionRef.current = recognition;
+
+    return () => {
       if (recognitionRef.current) {
         try { recognitionRef.current.abort(); } catch (e) {}
       }
+    };
+  }, []);
 
-      const recognition = new SpeechRecognition();
-      recognitionRef.current = recognition;
+  // Safe Start listening
+  const startListening = useCallback(() => {
+    setErrorMessage(null);
+    isListeningRef.current = true;
 
-      recognition.continuous = true;
-      recognition.interimResults = true;
-      recognition.lang = language;
-      recognition.maxAlternatives = 1;
-
-      recognition.onstart = () => {
-        setMicState('listening');
-        networkErrorCountRef.current = 0;
-      };
-
-      recognition.onresult = (event: any) => {
-        let interimTranscript = '';
-        let finalTranscript = '';
-
-        for (let i = event.resultIndex; i < event.results.length; ++i) {
-          const transcriptChunk = event.results[i][0].transcript;
-          if (event.results[i].isFinal) {
-            finalTranscript += transcriptChunk;
-          } else {
-            interimTranscript += transcriptChunk;
-          }
-        }
-
-        if (finalTranscript) {
-          onResult(finalTranscript, true);
-        } else if (interimTranscript) {
-          onResult(interimTranscript, false);
-        }
-      };
-
-      recognition.onerror = (event: any) => {
-        console.warn('SpeechRecognition event error:', event.error);
-
-        if (event.error === 'network') {
-          networkErrorCountRef.current += 1;
-          isListeningIntentRef.current = false; // STOP retry loop immediately
-
-          setMicState('network-error');
-          setErrorMessage(
-            browserInfo?.name === 'brave'
-              ? 'Brave bloquea la API de voz de Google por privacidad. Haz clic abajo para activar el Modo Simulación o usa el cuadro de texto.'
-              : 'Error de red con la API del navegador. Usa la entrada rápida o activa el Modo Demo.'
-          );
-        } else if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
-          isListeningIntentRef.current = false;
-          setMicState('error');
-          setErrorMessage('Permiso de micrófono denegado en tu navegador.');
-        } else if (event.error === 'no-speech') {
-          // Normal silence, allowed to auto-restart if still listening intent
-        } else {
-          setErrorMessage(`Aviso de voz: ${event.error}`);
-        }
-      };
-
-      recognition.onend = () => {
-        // Only restart if intent is true AND no network error occurred
-        if (isListeningIntentRef.current && recognitionRef.current && micState !== 'network-error') {
-          try {
-            recognition.start();
-          } catch (err) {
-            setMicState('idle');
-          }
-        } else {
-          setMicState('idle');
-        }
-      };
-
-      recognition.start();
-    } catch (err: any) {
-      console.error('Failed to initialize SpeechRecognition:', err);
-      setMicState('error');
-      setErrorMessage('No se pudo iniciar el servicio de voz.');
-      isListeningIntentRef.current = false;
+    if (demoMode) {
+      setMicState('listening');
+      onResultRef.current("Escuchando voz en tiempo real...", false);
+      return;
     }
-  }, [language, onResult, demoMode, browserInfo, micState]);
 
+    if (!recognitionRef.current) {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        setMicState('unsupported');
+        return;
+      }
+    }
+
+    if (!isStartedRef.current && recognitionRef.current) {
+      try {
+        recognitionRef.current.lang = languageRef.current;
+        recognitionRef.current.start();
+      } catch (err: any) {
+        if (err.name !== 'InvalidStateError') {
+          console.warn('Start listening exception:', err);
+        }
+      }
+    }
+  }, [demoMode]);
+
+  // Explicit Stop listening (only when user clicks button again)
   const stopListening = useCallback(() => {
-    isListeningIntentRef.current = false;
+    isListeningRef.current = false;
     if (demoIntervalRef.current) clearInterval(demoIntervalRef.current);
 
     if (recognitionRef.current) {
@@ -198,11 +184,13 @@ export function useSpeechRecognition({ language, onResult, demoMode = false }: U
         try { recognitionRef.current.abort(); } catch (e) {}
       }
     }
+    isStartedRef.current = false;
     setMicState('idle');
   }, []);
 
+  // Toggle listening explicitly
   const toggleListening = useCallback(() => {
-    if (micState === 'listening') {
+    if (isListeningRef.current || micState === 'listening') {
       stopListening();
     } else {
       startListening();

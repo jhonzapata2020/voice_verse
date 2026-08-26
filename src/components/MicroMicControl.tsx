@@ -16,6 +16,12 @@ export const MicroMicControl: React.FC<MicroMicControlProps> = ({
   const isListening = micState === 'listening';
   const isError = micState === 'error' || micState === 'network-error';
 
+  const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    onToggleMic();
+  };
+
   return (
     <div className="fixed bottom-6 right-6 z-40 flex items-center gap-3">
       {/* Sutil Error Indicator Toast */}
@@ -27,7 +33,8 @@ export const MicroMicControl: React.FC<MicroMicControlProps> = ({
 
       {/* Discrete Micro Microphone Icon Button */}
       <button
-        onClick={onToggleMic}
+        type="button"
+        onClick={handleClick}
         className={`relative flex items-center justify-center w-12 h-12 rounded-full transition-all duration-500 cursor-pointer backdrop-blur-md ${
           isListening
             ? 'bg-slate-900/90 text-cyan-400 border border-cyan-500/40 shadow-lg shadow-cyan-500/20 animate-pulse-subtle scale-105'
