@@ -39,6 +39,7 @@ export function App() {
     autoSpeakTranslation: false,
     continuousListening: true,
     demoMode: false,
+    fallbackMode: false,
   });
 
   const { translateText, isTranslating } = useTranslation();
@@ -50,7 +51,7 @@ export function App() {
     setSettings((prev) => ({ ...prev, ...newSettings }));
   };
 
-  // Process incoming transcribed text from Web Speech API or Demo Simulator
+  // Process incoming speech text
   const handleSpeechResult = useCallback(
     async (text: string, isFinal: boolean) => {
       if (!text.trim()) return;
@@ -94,11 +95,40 @@ export function App() {
     [sourceLang.code, targetLang.code, translateText, settings.autoSpeakTranslation, speak, targetLang.speechCode]
   );
 
+  // Handle Manual Input or Quick Phrase Click
+  const handleManualInput = useCallback(
+    async (text: string) => {
+      if (!text.trim()) return;
+      setCurrentOriginal(text);
+
+      const translated = await translateText(text, sourceLang.code, targetLang.code);
+      setCurrentTranslation(translated);
+
+      const newChunk: SubtitleChunk = {
+        id: Date.now().toString() + Math.random().toString(36).substring(2, 6),
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+        originalText: text,
+        translatedText: translated || text,
+        sourceLang: sourceLang.code,
+        targetLang: targetLang.code,
+        isFinal: true,
+      };
+
+      setHistory((prev) => [...prev, newChunk]);
+
+      if (settings.autoSpeakTranslation && translated) {
+        speak(translated, targetLang.speechCode);
+      }
+    },
+    [sourceLang.code, targetLang.code, translateText, settings.autoSpeakTranslation, speak, targetLang.speechCode]
+  );
+
   // Hook Speech Recognition
   const {
     micState,
     isSupported,
     errorMessage,
+    browserInfo,
     toggleListening,
     stopListening
   } = useSpeechRecognition({
@@ -176,6 +206,7 @@ export function App() {
           isSupported={isSupported}
           settings={settings}
           onUpdateSettings={handleUpdateSettings}
+          browserInfo={browserInfo}
         />
 
         {/* Central Mic Button & Audio Spectrum */}
@@ -185,6 +216,8 @@ export function App() {
           settings={settings}
           onUpdateSettings={handleUpdateSettings}
           errorMessage={errorMessage}
+          browserInfo={browserInfo}
+          onManualInput={handleManualInput}
         />
 
         {/* Real-time Subtitle Cards */}

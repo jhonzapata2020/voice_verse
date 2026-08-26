@@ -16,7 +16,15 @@ export interface SubtitleChunk {
   confidence?: number;
 }
 
-export type MicState = 'idle' | 'listening' | 'paused' | 'error' | 'unsupported';
+export type MicState = 'idle' | 'listening' | 'paused' | 'error' | 'unsupported' | 'network-error';
+
+export interface BrowserInfo {
+  name: 'brave' | 'firefox' | 'chrome' | 'edge' | 'safari' | 'other';
+  displayName: string;
+  isSpeechSupported: boolean;
+  hasNetworkRestrictions: boolean;
+  recommendation: string;
+}
 
 export interface AppSettings {
   autoScroll: boolean;
@@ -26,6 +34,7 @@ export interface AppSettings {
   autoSpeakTranslation: boolean;
   continuousListening: boolean;
   demoMode: boolean;
+  fallbackMode: boolean;
 }
 
 // Global Browser Speech API TypeScript declarations
