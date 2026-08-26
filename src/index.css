@@ -3,59 +3,28 @@
 @tailwind utilities;
 
 @layer base {
+  * {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
   body {
     background-color: #0B0F19;
     color: #F1F5F9;
-    font-family: 'Inter', sans-serif;
+    font-family: 'Poppins', 'Inter', sans-serif;
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
   }
-  h1, h2, h3, h4, h5, h6 {
-    font-family: 'Outfit', sans-serif;
-  }
 }
 
-/* Custom Utilities for Glassmorphism & Neon Glow */
-.glass-panel {
-  background: rgba(18, 24, 39, 0.7);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
-}
-
-.glass-panel-interactive {
-  background: rgba(18, 24, 39, 0.7);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.glass-panel-interactive:hover {
-  background: rgba(25, 33, 52, 0.8);
-  border-color: rgba(0, 242, 254, 0.3);
-  box-shadow: 0 12px 40px 0 rgba(0, 242, 254, 0.15);
-}
-
-.glass-floating-bar {
-  background: rgba(11, 15, 25, 0.85);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6), 0 0 30px rgba(0, 242, 254, 0.15);
-}
-
-.neon-text-gradient {
-  background: linear-gradient(135deg, #00f2fe 0%, #4facfe 50%, #10b981 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-
-.neon-border-glow {
-  box-shadow: 0 0 20px rgba(0, 242, 254, 0.3), inset 0 0 15px rgba(0, 242, 254, 0.15);
-}
-
-.neon-mic-glow {
-  box-shadow: 0 0 35px rgba(0, 242, 254, 0.5), 0 0 70px rgba(16, 185, 129, 0.3);
+/* Cross-Browser Performance & Render Stabilization */
+.stabilized-gpu {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  transform: translateZ(0);
+  -webkit-transform: translateZ(0);
+  will-change: opacity, transform;
 }
 
 /* Custom Scrollbars */

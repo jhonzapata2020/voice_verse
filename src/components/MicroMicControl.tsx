@@ -38,7 +38,7 @@ export const MicroMicControl: React.FC<MicroMicControlProps> = ({
   };
 
   return (
-    <div className="fixed bottom-6 right-6 z-40 flex items-center gap-3">
+    <div className="fixed bottom-6 right-6 z-40 flex items-center gap-3 stabilized-gpu">
       
       {/* Quick Text Input Bar */}
       {showInput && (
@@ -72,7 +72,7 @@ export const MicroMicControl: React.FC<MicroMicControlProps> = ({
         <button
           type="button"
           onClick={() => setShowInput(true)}
-          className="p-2.5 rounded-full bg-slate-950/40 text-slate-500 hover:text-slate-300 border border-slate-800/50 backdrop-blur-md transition-all"
+          className="p-2.5 rounded-full bg-slate-950/40 text-slate-500 hover:text-slate-300 border border-slate-800/50 backdrop-blur-md transition-all shrink-0"
           title="Escribir texto manualmente"
         >
           <MessageSquare className="w-4 h-4" />
@@ -83,7 +83,7 @@ export const MicroMicControl: React.FC<MicroMicControlProps> = ({
       <button
         type="button"
         onClick={handleClickMic}
-        className={`relative flex items-center justify-center w-12 h-12 rounded-full transition-all duration-300 cursor-pointer backdrop-blur-md ${
+        className={`relative flex items-center justify-center w-12 h-12 rounded-full transition-all duration-300 cursor-pointer backdrop-blur-md shrink-0 ${
           isListening
             ? 'bg-slate-900/90 text-emerald-400 border border-emerald-500/60 shadow-[0_0_25px_rgba(16,185,129,0.35)] animate-pulse-subtle scale-105'
             : isError
