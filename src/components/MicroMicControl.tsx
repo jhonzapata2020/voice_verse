@@ -4,6 +4,8 @@ import { MicState } from '../types/speech';
 
 interface MicroMicControlProps {
   micState: MicState;
+  onPressStart: () => void;
+  onPressEnd: () => void;
   onToggleMic: () => void;
   errorMessage?: string | null;
   audioAmplitude?: number;
@@ -12,6 +14,8 @@ interface MicroMicControlProps {
 
 export const MicroMicControl: React.FC<MicroMicControlProps> = ({
   micState,
+  onPressStart,
+  onPressEnd,
   onToggleMic,
   errorMessage,
   audioAmplitude = 0,
@@ -23,10 +27,15 @@ export const MicroMicControl: React.FC<MicroMicControlProps> = ({
   const isListening = micState === 'listening';
   const isError = micState === 'error' || micState === 'network-error';
 
-  const handleClickMic = (e: React.MouseEvent<HTMLButtonElement>) => {
+  // Push-to-Talk Mouse & Touch Handlers
+  const handleStart = (e: React.SyntheticEvent) => {
     e.preventDefault();
-    e.stopPropagation();
-    onToggleMic();
+    onPressStart();
+  };
+
+  const handleEnd = (e: React.SyntheticEvent) => {
+    e.preventDefault();
+    onPressEnd();
   };
 
   const handleSubmitText = (e: React.FormEvent) => {
@@ -38,8 +47,16 @@ export const MicroMicControl: React.FC<MicroMicControlProps> = ({
   };
 
   return (
-    <div className="fixed bottom-6 right-6 z-40 flex items-center gap-3 stabilized-gpu">
+    <div className="fixed bottom-6 right-6 z-40 flex items-center gap-3 stabilized-gpu select-none">
       
+      {/* Sutil Instruction / Push-to-Talk Toast */}
+      {isListening && (
+        <span className="text-[11px] font-poppins font-light text-emerald-300 bg-slate-950/90 px-3.5 py-1.5 rounded-full border border-emerald-500/40 backdrop-blur-md shadow-lg animate-fade-in flex items-center gap-1.5">
+          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping shrink-0" />
+          <span>Mantén presionado para hablar...</span>
+        </span>
+      )}
+
       {/* Quick Text Input Bar */}
       {showInput && (
         <form onSubmit={handleSubmitText} className="flex items-center gap-2 bg-slate-950/90 border border-slate-800/80 rounded-full px-3 py-1.5 backdrop-blur-md shadow-2xl animate-fade-in">
@@ -61,7 +78,7 @@ export const MicroMicControl: React.FC<MicroMicControlProps> = ({
       )}
 
       {/* Sutil Error Indicator Toast */}
-      {isError && !showInput && (
+      {isError && !showInput && !isListening && (
         <span className="text-[11px] font-poppins font-light text-rose-400 bg-slate-950/80 px-3 py-1.5 rounded-full border border-rose-500/20 backdrop-blur-md animate-fade-in max-w-xs truncate">
           {errorMessage || 'Error de micrófono'}
         </span>
@@ -79,23 +96,28 @@ export const MicroMicControl: React.FC<MicroMicControlProps> = ({
         </button>
       )}
 
-      {/* Micro Microphone Icon Button - VIBRANT EMERALD GREEN WHILE LISTENING */}
+      {/* Push-To-Talk Microphone Icon Button - VIBRANT EMERALD GREEN WHILE PRESSED */}
       <button
         type="button"
-        onClick={handleClickMic}
-        className={`relative flex items-center justify-center w-12 h-12 rounded-full transition-all duration-300 cursor-pointer backdrop-blur-md shrink-0 ${
+        onMouseDown={handleStart}
+        onMouseUp={handleEnd}
+        onMouseLeave={handleEnd}
+        onTouchStart={handleStart}
+        onTouchEnd={handleEnd}
+        onTouchCancel={handleEnd}
+        onClick={(e) => e.preventDefault()}
+        className={`relative flex items-center justify-center w-14 h-14 rounded-full transition-all duration-200 cursor-pointer backdrop-blur-md shrink-0 touch-none ${
           isListening
-            ? 'bg-slate-900/90 text-emerald-400 border border-emerald-500/60 shadow-[0_0_25px_rgba(16,185,129,0.35)] animate-pulse-subtle scale-105'
+            ? 'bg-emerald-950/90 text-emerald-400 border-2 border-emerald-500/80 shadow-[0_0_35px_rgba(16,185,129,0.5)] scale-110'
             : isError
             ? 'bg-slate-900/90 text-rose-400 border border-rose-500/40'
-            : 'bg-slate-950/40 text-slate-600 hover:text-slate-300 border border-slate-800/50 hover:border-slate-700'
+            : 'bg-slate-950/50 text-slate-500 hover:text-slate-200 border border-slate-800/60 hover:border-slate-700'
         }`}
-        title={isListening ? 'Desactivar micrófono' : 'Activar micrófono'}
+        title="Mantén presionado para hablar"
       >
         {isListening ? (
           <div className="relative flex items-center justify-center">
-            <Mic className="w-5 h-5 text-emerald-400" />
-            <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping" />
+            <Mic className="w-6 h-6 text-emerald-400 animate-pulse" />
           </div>
         ) : isError ? (
           <AlertCircle className="w-5 h-5 text-rose-400" />

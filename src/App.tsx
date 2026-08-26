@@ -57,6 +57,8 @@ export function App() {
     micState,
     errorMessage,
     audioAmplitude,
+    startListening,
+    stopListening,
     toggleListening
   } = useSpeechRecognition({
     language: 'es-ES',
@@ -82,9 +84,11 @@ export function App() {
         </div>
       )}
 
-      {/* Discrete Bottom-Right Micro Microphone Control */}
+      {/* Discrete Bottom-Right Push-To-Talk Micro Microphone Control */}
       <MicroMicControl
         micState={micState}
+        onPressStart={startListening}
+        onPressEnd={stopListening}
         onToggleMic={toggleListening}
         errorMessage={errorMessage}
         audioAmplitude={audioAmplitude}
