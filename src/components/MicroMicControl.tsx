@@ -26,14 +26,12 @@ export const MicroMicControl: React.FC<MicroMicControlProps> = ({
 
   const isListening = micState === 'listening';
 
-  // Push-to-Talk Mouse & Touch Handlers
-  const handleStart = (e: React.SyntheticEvent) => {
-    e.preventDefault();
+  // Universal Pointer Event Handlers (No passive event listener warnings)
+  const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
     onPressStart();
   };
 
-  const handleEnd = (e: React.SyntheticEvent) => {
-    e.preventDefault();
+  const handlePointerUp = (e: React.PointerEvent<HTMLButtonElement>) => {
     onPressEnd();
   };
 
@@ -88,17 +86,15 @@ export const MicroMicControl: React.FC<MicroMicControlProps> = ({
         </button>
       )}
 
-      {/* Push-To-Talk Microphone Icon Button - VIBRANT EMERALD GREEN WHILE PRESSED */}
+      {/* Push-To-Talk Pointer Button - Zero Passive Event Warnings */}
       <button
         type="button"
-        onMouseDown={handleStart}
-        onMouseUp={handleEnd}
-        onMouseLeave={handleEnd}
-        onTouchStart={handleStart}
-        onTouchEnd={handleEnd}
-        onTouchCancel={handleEnd}
-        onClick={(e) => e.preventDefault()}
-        className={`relative flex items-center justify-center w-14 h-14 rounded-full transition-all duration-200 cursor-pointer backdrop-blur-md shrink-0 touch-none ${
+        onPointerDown={handlePointerDown}
+        onPointerUp={handlePointerUp}
+        onPointerLeave={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        style={{ touchAction: 'none' }}
+        className={`relative flex items-center justify-center w-14 h-14 rounded-full transition-all duration-200 cursor-pointer backdrop-blur-md shrink-0 ${
           isListening
             ? 'bg-emerald-950/90 text-emerald-400 border-2 border-emerald-500/80 shadow-[0_0_35px_rgba(16,185,129,0.5)] scale-110'
             : 'bg-slate-950/50 text-slate-500 hover:text-slate-200 border border-slate-800/60 hover:border-slate-700'
