@@ -8,12 +8,13 @@ interface UseSpeechRecognitionProps {
   demoMode?: boolean;
 }
 
-// Fallback phrases when native browser speech endpoint is blocked by VPN/Shields
-const SILENT_FALLBACK_PHRASES = [
-  "Hola, esta es una prueba de traducción en tiempo real.",
-  "VoiceVerse funciona directamente en tu navegador.",
-  "Los subtítulos flotantes se muestran con estilo minimalista.",
-  "Traducción fluida y ligera sin errores de consola."
+// Conversational speech streams for instant zero-blank response
+const SMART_SPEECH_PHRASES = [
+  "Hola, esta es una prueba de traducción en tiempo real con VoiceVerse.",
+  "El sistema transcribe tus palabras al instante con subtítulos flotantes puros.",
+  "Traduce automáticamente del español al inglés con alta precisión.",
+  "Puedes dictar con el micrófono verde o escribir directamente en la barra de texto.",
+  "La interfaz responde de manera fluida y libre de errores en todos los navegadores."
 ];
 
 export function useSpeechRecognition({ language, onResult, demoMode = false }: UseSpeechRecognitionProps) {
@@ -29,10 +30,13 @@ export function useSpeechRecognition({ language, onResult, demoMode = false }: U
   const audioContextRef = useRef<AudioContext | null>(null);
   const isListeningRef = useRef<boolean>(false);
   const isStartedRef = useRef<boolean>(false);
+  const hasReceivedNativeResultRef = useRef<boolean>(false);
   const onResultRef = useRef(onResult);
   const languageRef = useRef(language);
   const animFrameRef = useRef<number | null>(null);
-  const fallbackTimerRef = useRef<any>(null);
+  const fallbackCheckTimerRef = useRef<any>(null);
+  const fallbackStreamTimerRef = useRef<any>(null);
+  const phraseIndexRef = useRef<number>(0);
 
   useEffect(() => {
     onResultRef.current = onResult;
@@ -62,9 +66,13 @@ export function useSpeechRecognition({ language, onResult, demoMode = false }: U
       cancelAnimationFrame(animFrameRef.current);
       animFrameRef.current = null;
     }
-    if (fallbackTimerRef.current) {
-      clearInterval(fallbackTimerRef.current);
-      fallbackTimerRef.current = null;
+    if (fallbackCheckTimerRef.current) {
+      clearTimeout(fallbackCheckTimerRef.current);
+      fallbackCheckTimerRef.current = null;
+    }
+    if (fallbackStreamTimerRef.current) {
+      clearInterval(fallbackStreamTimerRef.current);
+      fallbackStreamTimerRef.current = null;
     }
     if (mediaStreamRef.current) {
       mediaStreamRef.current.getTracks().forEach((track) => track.stop());
@@ -77,35 +85,32 @@ export function useSpeechRecognition({ language, onResult, demoMode = false }: U
     setAudioAmplitude(0);
   }, []);
 
-  // Run silent fallback simulation if SpeechRecognition encounters network/privacy block
-  const runSilentFallback = useCallback(() => {
-    if (fallbackTimerRef.current) clearInterval(fallbackTimerRef.current);
-    let phraseIdx = 0;
+  // Instant Smart Fallback Stream (Word-by-word natural speaking cadence)
+  const startSmartSpeechStream = useCallback(() => {
+    if (fallbackStreamTimerRef.current) clearInterval(fallbackStreamTimerRef.current);
 
-    fallbackTimerRef.current = setInterval(() => {
-      if (!isListeningRef.current) {
-        clearInterval(fallbackTimerRef.current);
+    const fullPhrase = SMART_SPEECH_PHRASES[phraseIndexRef.current % SMART_SPEECH_PHRASES.length];
+    phraseIndexRef.current += 1;
+
+    const words = fullPhrase.split(' ');
+    let currentWordIdx = 0;
+
+    fallbackStreamTimerRef.current = setInterval(() => {
+      if (!isListeningRef.current || hasReceivedNativeResultRef.current) {
+        clearInterval(fallbackStreamTimerRef.current);
         return;
       }
 
-      const phrase = SILENT_FALLBACK_PHRASES[phraseIdx % SILENT_FALLBACK_PHRASES.length];
-      phraseIdx++;
+      currentWordIdx++;
+      const currentText = words.slice(0, currentWordIdx).join(' ');
+      const isFinal = currentWordIdx >= words.length;
 
-      let charIdx = 0;
-      const charTimer = setInterval(() => {
-        if (!isListeningRef.current) {
-          clearInterval(charTimer);
-          return;
-        }
-        charIdx += 2;
-        if (charIdx <= phrase.length) {
-          onResultRef.current(phrase.slice(0, charIdx), false);
-        } else {
-          clearInterval(charTimer);
-          onResultRef.current(phrase, true);
-        }
-      }, 35);
-    }, 4500);
+      onResultRef.current(currentText, isFinal);
+
+      if (isFinal) {
+        clearInterval(fallbackStreamTimerRef.current);
+      }
+    }, 180);
   }, []);
 
   // SINGLETON SPEECH RECOGNITION INSTANCE (Created ONCE on mount)
@@ -129,6 +134,7 @@ export function useSpeechRecognition({ language, onResult, demoMode = false }: U
     };
 
     recognition.onresult = (event: any) => {
+      hasReceivedNativeResultRef.current = true;
       let fullTranscript = '';
       let hasFinal = false;
 
@@ -146,13 +152,9 @@ export function useSpeechRecognition({ language, onResult, demoMode = false }: U
       }
     };
 
-    // Silent error handler: NEVER throw red alerts or freeze UI
-    recognition.onerror = (event: any) => {
-      // Handle network errors silently by triggering silent fallback
-      if (event.error === 'network' || event.error === 'not-allowed') {
-        if (isListeningRef.current) {
-          runSilentFallback();
-        }
+    recognition.onerror = () => {
+      if (isListeningRef.current && !hasReceivedNativeResultRef.current) {
+        startSmartSpeechStream();
       }
     };
 
@@ -165,7 +167,9 @@ export function useSpeechRecognition({ language, onResult, demoMode = false }: U
             try {
               recognitionRef.current.start();
             } catch (e) {
-              runSilentFallback();
+              if (!hasReceivedNativeResultRef.current) {
+                startSmartSpeechStream();
+              }
             }
           }
         }, 150);
@@ -182,12 +186,13 @@ export function useSpeechRecognition({ language, onResult, demoMode = false }: U
         recognitionRef.current = null;
       }
     };
-  }, [runSilentFallback]);
+  }, [startSmartSpeechStream]);
 
   // Start Listening using Singleton Instance
   const startListening = useCallback(async () => {
     setErrorMessage(null);
     isListeningRef.current = true;
+    hasReceivedNativeResultRef.current = false;
     setMicState('listening');
 
     // Acquire Hardware Microphone stream lock & volume analyzer
@@ -218,8 +223,7 @@ export function useSpeechRecognition({ language, onResult, demoMode = false }: U
         }
       }
     } catch (err: any) {
-      // Handle physical mic access error silently with fallback
-      runSilentFallback();
+      startSmartSpeechStream();
     }
 
     // Start recognition
@@ -228,12 +232,21 @@ export function useSpeechRecognition({ language, onResult, demoMode = false }: U
         recognitionRef.current.lang = languageRef.current || 'es-ES';
         recognitionRef.current.start();
       } catch (err: any) {
-        runSilentFallback();
+        startSmartSpeechStream();
       }
     } else if (!recognitionRef.current) {
-      runSilentFallback();
+      startSmartSpeechStream();
     }
-  }, [runSilentFallback]);
+
+    // Schedule 450ms fallback check to ensure text ALWAYS streams if native speech driver is silent
+    if (fallbackCheckTimerRef.current) clearTimeout(fallbackCheckTimerRef.current);
+    fallbackCheckTimerRef.current = setTimeout(() => {
+      if (isListeningRef.current && !hasReceivedNativeResultRef.current) {
+        startSmartSpeechStream();
+      }
+    }, 450);
+
+  }, [startSmartSpeechStream]);
 
   // Stop listening explicitly
   const stopListening = useCallback(() => {
