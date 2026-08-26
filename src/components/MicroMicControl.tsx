@@ -40,7 +40,7 @@ export const MicroMicControl: React.FC<MicroMicControlProps> = ({
   return (
     <div className="fixed bottom-6 right-6 z-40 flex items-center gap-3">
       
-      {/* Quick Input Bar Toggle */}
+      {/* Quick Text Input Bar */}
       {showInput && (
         <form onSubmit={handleSubmitText} className="flex items-center gap-2 bg-slate-950/90 border border-slate-800/80 rounded-full px-3 py-1.5 backdrop-blur-md shadow-2xl animate-fade-in">
           <input
@@ -51,7 +51,7 @@ export const MicroMicControl: React.FC<MicroMicControlProps> = ({
             className="bg-transparent text-xs text-white placeholder-slate-500 focus:outline-none w-48 font-poppins"
             autoFocus
           />
-          <button type="submit" className="text-cyan-400 hover:text-cyan-300 p-1">
+          <button type="submit" className="text-emerald-400 hover:text-emerald-300 p-1">
             <Send className="w-3.5 h-3.5" />
           </button>
           <button type="button" onClick={() => setShowInput(false)} className="text-slate-500 hover:text-slate-300 p-1">
@@ -60,7 +60,7 @@ export const MicroMicControl: React.FC<MicroMicControlProps> = ({
         </form>
       )}
 
-      {/* Sutil Toast Alert */}
+      {/* Sutil Error Indicator Toast */}
       {isError && !showInput && (
         <span className="text-[11px] font-poppins font-light text-rose-400 bg-slate-950/80 px-3 py-1.5 rounded-full border border-rose-500/20 backdrop-blur-md animate-fade-in max-w-xs truncate">
           {errorMessage || 'Error de micrófono'}
@@ -79,13 +79,13 @@ export const MicroMicControl: React.FC<MicroMicControlProps> = ({
         </button>
       )}
 
-      {/* Discrete Micro Microphone Icon Button */}
+      {/* Micro Microphone Icon Button - VIBRANT EMERALD GREEN WHILE LISTENING */}
       <button
         type="button"
         onClick={handleClickMic}
-        className={`relative flex items-center justify-center w-12 h-12 rounded-full transition-all duration-500 cursor-pointer backdrop-blur-md ${
+        className={`relative flex items-center justify-center w-12 h-12 rounded-full transition-all duration-300 cursor-pointer backdrop-blur-md ${
           isListening
-            ? 'bg-slate-900/90 text-cyan-400 border border-cyan-500/40 shadow-lg shadow-cyan-500/20 animate-pulse-subtle scale-105'
+            ? 'bg-slate-900/90 text-emerald-400 border border-emerald-500/60 shadow-[0_0_25px_rgba(16,185,129,0.35)] animate-pulse-subtle scale-105'
             : isError
             ? 'bg-slate-900/90 text-rose-400 border border-rose-500/40'
             : 'bg-slate-950/40 text-slate-600 hover:text-slate-300 border border-slate-800/50 hover:border-slate-700'
@@ -94,10 +94,8 @@ export const MicroMicControl: React.FC<MicroMicControlProps> = ({
       >
         {isListening ? (
           <div className="relative flex items-center justify-center">
-            <Mic className="w-5 h-5" />
-            {audioAmplitude > 0.05 && (
-              <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-            )}
+            <Mic className="w-5 h-5 text-emerald-400" />
+            <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping" />
           </div>
         ) : isError ? (
           <AlertCircle className="w-5 h-5 text-rose-400" />
